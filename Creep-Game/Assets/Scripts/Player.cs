@@ -150,7 +150,7 @@ public class Player : MonoBehaviour
     private void UpdateUI_HealthText()
     {
         Debug.Log("Nilai Health pas mo diupdate :" + _healthIntValue);
-        _healthText.text = "Health : " + _healthIntValue;
+        _healthText.text = ""+ _healthIntValue;
 
         if (_healthIntValue <= 0) { Debug.Log("Game Over -> You lose"); }
 
@@ -183,7 +183,7 @@ public class Player : MonoBehaviour
             _healthIntValue = 0;
 
 
-                  StartCoroutine(PauseThenLoadNext());
+          StartCoroutine(PauseThenLoadNext());
         }
 
         UpdateUI_HealthText();
