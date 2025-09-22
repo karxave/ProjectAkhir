@@ -1,94 +1,128 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using System.Collections;
 
 public class Enemy : MonoBehaviour
-{   
-    [SerializeField]
-    public List<Transform> Waypoints = new List<Transform>();
+{
+    [Header("Patrol Settings")]
+    [SerializeField] public Transform[] patrolPoints;
+    [SerializeField] public float stoppingDistance = 0.5f;
 
-    [SerializeField]  public float ChaseDistance;
-    [SerializeField]  public Player Player;
-    [SerializeField]  private AudioSource _audioSourceEnemy;
+    [Header("Chase Settings")]
+    [SerializeField] public Transform player;
+    [SerializeField] public float chaseDistance = 5f;
+    [SerializeField] private AudioSource _audioSource;
+    [SerializeField] private AudioClip _audioClip;
 
-    private BaseState _currentState;
+    [HideInInspector] public NavMeshAgent agent;
 
-    [HideInInspector] public PatrolState PatrolState = new PatrolState();
-    [HideInInspector] public ChaseState ChaseState = new ChaseState();
-    [HideInInspector] public RetreatState RetreatState = new RetreatState();
-    [HideInInspector] public NavMeshAgent NavMeshAgent;
-    [HideInInspector] public Animator EnemyAnimator;
+    private BaseState currentState;
 
+    // States
+    public PatrolState patrolState = new PatrolState();
+    public ChaseState chaseState = new ChaseState();
+   
+    public RetreatState retreatState = new RetreatState();
+
+    // Power state flag
+    [HideInInspector] public bool isPowered = false;
+    public Animator animator;
+    
 
     private void Awake()
     {
-        //init Animator 
-        EnemyAnimator = GetComponent<Animator>();
+        agent = GetComponent<NavMeshAgent>();
 
-        // State awal enemy adalah patrol state.
-        _currentState = PatrolState;
-        _currentState.EnterState(this);
-   
-        // init NavmeshAgent dari gameobject Enemy
-        NavMeshAgent = GetComponent<NavMeshAgent>();      
+        animator = GetComponent<Animator>();
     }
 
     private void Start()
     {
-        if (Player != null)
-        {
-            Player.OnPowerUpStart += StartRetreating;
-            Player.OnPowerUpStop += StopRetreating;
-        }
-    }
-  public void SwitchState(BaseState state)
-    {
-        _currentState.ExitState(this);
-        _currentState = state;
-        _currentState.EnterState(this);
+       
+        SwitchState(patrolState); // Start patrolling
 
     }
+
     private void Update()
     {
-        if (_currentState != null)
+
+        currentState?.UpdateState(this);
+
+        animator.SetFloat("Velocity", agent.velocity.magnitude);
+    }
+
+    public void SwitchState(BaseState newState)
+    {
+        currentState?.ExitState(this);
+        currentState = newState;
+        currentState?.EnterState(this);
+    }
+
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        if (collision.gameObject.CompareTag("Player"))
         {
-            _currentState.UpdateState(this);
-
-        }
-    }
-
-    public void UpdateState(Enemy enemy)
-    {
-        if (enemy.Player != null)
-        {
-                enemy.NavMeshAgent.destination = enemy.Player.transform.position;                        
-        }
-    }
-
-    private void StartRetreating()
-    {
-         SwitchState(RetreatState);        
-    }
-
-    private void StopRetreating()
-    {
-        SwitchState(PatrolState);
-    }
-
-    public void EnemyIsDead()
-    {        
-        Destroy(gameObject);
-    }
-
-    private void OnCollisionEnter(Collision collisionObject)
-    {
-        if (_currentState != RetreatState)
-        {
-            if (collisionObject.gameObject.CompareTag("Player"))
-            {                
-                collisionObject.gameObject.GetComponent<Player>().PlayerIsDead();
+            if (isPowered)
+            {
+                // Enemy dies when player has power
+                _audioSource.PlayOneShot(_audioClip);
+                Destroy(gameObject);
+            }
+            else
+            {
+                // Player dies when no power
+                Player playerScript = collision.gameObject.GetComponent<Player>();
+                if (playerScript != null)
+                {
+                    player.GetComponent<Player>().PlayerIsDead(); // Call player death logic
+                }
             }
         }
     }
+
+    
+
+    private void OnTriggerEnter(Collider other)
+    {
+        if (other.CompareTag("Player"))
+        {
+            if (isPowered)
+            {
+                Destroy(gameObject);
+            }
+            else
+            {
+                SwitchState(patrolState);
+            }
+        }
+    }
+
+    // Called by PowerCoin script
+    public void ActivateRetreat(float duration)
+    {
+        if (!isPowered)
+            StartCoroutine(RetreatRoutine(duration));
+    }
+
+    private IEnumerator RetreatRoutine(float duration)
+    {
+        isPowered = true;
+        SwitchState(retreatState);
+
+        yield return new WaitForSeconds(duration);
+
+        isPowered = false;
+
+        // Return to chase or patrol
+        float distanceToPlayer = Vector3.Distance(transform.position, player.position);
+        if (distanceToPlayer <= chaseDistance)
+            SwitchState(chaseState);
+        else
+            SwitchState(patrolState);
+    }
 }
+
+
+
+
